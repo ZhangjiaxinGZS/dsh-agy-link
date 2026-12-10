@@ -110,7 +110,7 @@ export function createHostServices(ctx: Context, entryConfig: Record<string, unk
     return binCache
   }
   const version = () => versionCache
-  // One `agy --version` probe shared by the boot probe and lease acquisition
+  // One `agy --version` probe shared by boot, the MCP bridge and lease acquisition
   // (a lease must never guess whether SSH isolation applies). A failed probe
   // rejects and is retried by the next caller.
   let versionProbe: Promise<string | null> | null = null
@@ -121,10 +121,11 @@ export function createHostServices(ctx: Context, entryConfig: Record<string, unk
     versionProbe ??= probeProcess(b, ['--version'], 10_000, undefined, undefined, getConfig().suppressAgyAutoUpdate)
       .then((v) => {
         const parsed = parseVersion(v.stdout)
+        const prev = versionCache
         versionCache = parsed
         if (parsed) {
-          status.version = parsed
           setRuntimeAgyVersion(parsed)
+          if (prev !== parsed) bridgeState.bridge?.noteToolsChanged()
         }
         return parsed
       })

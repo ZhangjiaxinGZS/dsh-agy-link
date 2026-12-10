@@ -27,7 +27,7 @@ import { sweepDir } from './host/media.ts'
 import { sweepMediaCache } from './host/media-transcode.ts'
 import { stateDir } from './common/config.ts'
 import { createBridgeReadyGate, mcpRegistryTargets, pruneBridgeRegistryTargets, registerBridgeMcpConfig, sanitizeShimPath, startMcpBridge, syncStandaloneSchemaDoctor, teardownBridgeState, type ToolsServiceLike } from './host/mcp-bridge.ts'
-import { supportsLazyMcpTools } from './host/mcp-toolbox.ts'
+import { createLazyMcpCapability } from './host/mcp-toolbox.ts'
 import { observeBridgeAssemblies } from './host/bridge-steps.ts'
 import type { GoalServiceLike } from './host/commands/shared.ts'
 import { runBootHygiene } from './host/boot-hygiene.ts'
@@ -113,7 +113,6 @@ export function apply(ctx: Context, entryConfig: Record<string, unknown> = {}): 
     versionProbePromise = (async () => {
       try {
         services.status.version = await services.resolveVersion()
-        bridgeState.bridge?.noteToolsChanged()
         setRuntimeAgyVersion(services.status.version)
         catalog.syncAgyVersion(services.status.version)
         if (services.status.version && compareVersions(services.status.version, MIN_AGY_VERSION) < 0) {
@@ -545,7 +544,7 @@ export function apply(ctx: Context, entryConfig: Record<string, unknown> = {}): 
             allowlist: () => getConfig().mcpToolAllowlist,
             scope: () => getConfig().mcpBridgeScope,
             alwaysLoadMaxBytes: () => getConfig().mcpAlwaysLoadMaxBytes,
-            lazyMcpTools: () => supportsLazyMcpTools(services.status.version),
+            lazyMcpTools: createLazyMcpCapability({ version: () => services.status.version, resolveVersion: services.resolveVersion }),
             resolveStep: token => services.bridgeSteps.resolve(token),
             ...mcpBridgeUserQuestionsOpts(ctx, { getConfig, resolveAgent: resolveSessionAgent, activeRun: (id) => adapter.activeRun(id) }),
             log,
