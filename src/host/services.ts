@@ -400,7 +400,8 @@ export function createHostServices(ctx: Context, entryConfig: Record<string, unk
       if (!bridge) return undefined
       // Notify `bridge.mjs` when a step actually binds or releases (issue #257)
       // instead of firing before bind or during a held `agy_tool` replay cut.
-      return enterHostStep(ctx, bridgeSteps, options, mcpServerKey(bridge.port), () => bridge.noteToolsChanged())
+      const sessionId = getConfig().mcpConfigScope === 'acp' && options.sessionId ? String(options.sessionId) : undefined
+      return enterHostStep(ctx, bridgeSteps, options, mcpServerKey(bridge.port, sessionId), route => bridge.noteToolsChanged(route))
     },
     waitForBridgeReady: async (signal) => {
       const gate = bridgeState.ready
@@ -449,18 +450,23 @@ export function createHostServices(ctx: Context, entryConfig: Record<string, unk
     runAcp: (attemptDeps, attemptInput, slot) => {
       const bridge = bridgeState.bridge
       const route = attemptInput.bridgeRoute
-      const servers = attemptInput.cfg.mcpConfigScope === 'acp' && bridge && route && bridgeSteps.resolve(route)
-        ? [acpMcpServer(bridge, route)] : undefined
+      const server = attemptInput.cfg.mcpConfigScope === 'acp' && bridge && route && bridgeSteps.resolve(route)
+        ? acpMcpServer(bridge, route, mcpServerKey(bridge.port, attemptInput.sessionKey)) : undefined
+      if (server) {
+        const dir = attemptInput.account?.dir
+        const cacheFiles = bridgeState.acpToolCacheFiles ??= new Set()
+        cacheFiles.add(agyMcpConfigPath('', dir ? isolatedHomeEnv(dir) : process.env))
+      }
       return runAcpAttempt(acpPool, {
         ...attemptDeps,
         onAcpModels: (models, accId) => catalog.ingestAcpModels(models, accId),
         requestApproval: (req) => requestDshApproval(ctx, req),
-        ...(servers && bridge && route ? { hostOwnsMcpApproval: (name: string) =>
+        ...(server && bridge && route ? { hostOwnsMcpApproval: (name: string) =>
           bridgeState.bridge === bridge && ownsNativeSubagentApproval(
-            getConfig(), bridgeSteps.resolve(route), attemptInput.sessionKey, mcpServerKey(bridge.port), name,
+            getConfig(), bridgeSteps.resolve(route), attemptInput.sessionKey, server.name, name,
           ),
         } : {}),
-      }, attemptInput, slot, servers)
+      }, attemptInput, slot, server ? [server] : undefined)
     },
     agyVersion: version,
     resolveAgyVersion: resolveVersion,
